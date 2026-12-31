@@ -1,15 +1,20 @@
 import { useRef, useState } from 'react'
 import { useStore, exportState } from '../lib/store'
+import { useAuth } from '../lib/auth'
+import { supabase } from '../lib/supabase'
 import { getApiKey, setApiKey } from '../lib/tmdb'
 
 export default function Settings({ onClose }) {
   const { state, dispatch } = useStore()
+  const { user } = useAuth()
   const [key, setKey] = useState(getApiKey())
   const [saved, setSaved] = useState(false)
   const fileInput = useRef(null)
 
   function saveKey() {
     setApiKey(key.trim())
+    // Mirror the key into the account so it follows the user on other devices.
+    if (user) supabase.auth.updateUser({ data: { tmdb_key: key.trim() } })
     setSaved(true)
     setTimeout(() => setSaved(false), 1500)
   }

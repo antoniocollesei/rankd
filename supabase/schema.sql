@@ -43,3 +43,8 @@ create policy "own comparisons" on public.comparisons
   for all
   using (auth.uid() = user_id)
   with check (auth.uid() = user_id);
+
+-- ---------- Privileges (so the signed-in app can read/write) ----------
+grant usage on schema public to anon, authenticated;
+grant select, insert, update, delete on table public.movies to authenticated;
+grant select, insert, update, delete on table public.comparisons to authenticated;

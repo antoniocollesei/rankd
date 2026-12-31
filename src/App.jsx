@@ -1,6 +1,7 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { AuthProvider, useAuth } from './lib/auth'
 import { StoreProvider, useStore } from './lib/store'
+import { getApiKey, setApiKey } from './lib/tmdb'
 import Compare from './components/Compare'
 import Library from './components/Library'
 import Leaderboard from './components/Leaderboard'
@@ -22,6 +23,13 @@ function Shell() {
   const { state } = useStore()
   const { user, signOut } = useAuth()
   const movieCount = Object.keys(state.movies).length
+
+  // Sync the TMDB API key from the account so it follows the user across devices.
+  useEffect(() => {
+    if (!user) return
+    const metaKey = user.user_metadata?.tmdb_key
+    if (metaKey && metaKey !== getApiKey()) setApiKey(metaKey)
+  }, [user])
 
   return (
     <div className="app">
