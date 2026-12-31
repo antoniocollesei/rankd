@@ -953,6 +953,81 @@ textarea.search-input {
   min-width: 200px;
 }
 
+/* ---------- Account / login ---------- */
+.account {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.account-email {
+  max-width: 180px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text-2);
+  font-size: 0.85rem;
+}
+
+.login-panel {
+  max-width: 420px;
+  text-align: center;
+}
+.login-tagline {
+  margin-bottom: 20px;
+  line-height: 1.55;
+}
+.btn-google {
+  width: 100%;
+  gap: 10px;
+  background: #fff;
+  border-color: #fff;
+  color: #1f1f1f;
+  font-weight: 600;
+}
+.btn-google:hover {
+  background: #f1f1f1;
+  transform: translateY(-1px);
+}
+.google-g {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: conic-gradient(#4285f4 0 25%, #34a853 0 50%, #fbbc05 0 75%, #ea4335 0);
+  color: #fff;
+  font-size: 0.8rem;
+  font-weight: 700;
+}
+.login-divider {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 18px 0;
+  color: var(--text-3);
+  font-size: 0.8rem;
+}
+.login-divider::before,
+.login-divider::after {
+  content: '';
+  flex: 1;
+  height: 1px;
+  background: var(--border);
+}
+.login-magic {
+  display: flex;
+  gap: 10px;
+}
+.login-magic .search-input {
+  flex: 1;
+}
+.login-sent {
+  color: var(--good);
+  font-size: 0.92rem;
+  line-height: 1.5;
+}
+
 /* ---------- Bulk import ---------- */
 .file-upload-container {
   margin: 14px 0;

@@ -1,10 +1,12 @@
 import { useState } from 'react'
+import { AuthProvider, useAuth } from './lib/auth'
 import { StoreProvider, useStore } from './lib/store'
 import Compare from './components/Compare'
 import Library from './components/Library'
 import Leaderboard from './components/Leaderboard'
 import Recommend from './components/Recommend'
 import Settings from './components/Settings'
+import Login from './components/Login'
 
 const TABS = [
   { id: 'rank', label: '⚔️ Rank' },
@@ -16,7 +18,9 @@ const TABS = [
 function Shell() {
   const [tab, setTab] = useState('rank')
   const [showSettings, setShowSettings] = useState(false)
+  const [showLogin, setShowLogin] = useState(false)
   const { state } = useStore()
+  const { user, signOut } = useAuth()
   const movieCount = Object.keys(state.movies).length
 
   return (
@@ -26,6 +30,22 @@ function Shell() {
           Rankd<span className="logo-dot">.</span>
         </span>
         <span className="tagline">rank movies by duels, not votes</span>
+
+        {user ? (
+          <div className="account">
+            <span className="account-email" title={user.email}>
+              {user.email}
+            </span>
+            <button className="btn btn-ghost btn-small" onClick={signOut}>
+              Sign out
+            </button>
+          </div>
+        ) : (
+          <button className="btn btn-ghost" onClick={() => setShowLogin(true)}>
+            Sign in
+          </button>
+        )}
+
         <button
           className="btn btn-ghost settings-btn"
           onClick={() => setShowSettings(true)}
@@ -66,14 +86,17 @@ function Shell() {
       </footer>
 
       {showSettings && <Settings onClose={() => setShowSettings(false)} />}
+      {showLogin && <Login onClose={() => setShowLogin(false)} />}
     </div>
   )
 }
 
 export default function App() {
   return (
-    <StoreProvider>
-      <Shell />
-    </StoreProvider>
+    <AuthProvider>
+      <StoreProvider>
+        <Shell />
+      </StoreProvider>
+    </AuthProvider>
   )
 }
