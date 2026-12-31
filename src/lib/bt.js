@@ -8,7 +8,7 @@
 // Every duel updates the scores using the standard Elo formula:
 //   - Expected score: E_A = 1 / (1 + 10^((R_B - R_A) / 400))
 //   - Rating change:  ΔR = K × (S - E)
-//     where S = 1 (win), 0 (loss), or 0.5 (draw / "don't know")
+//     where S = 1 (win) or 0 (loss). "Don't know" is skipped (no change).
 //
 // So beating a stronger opponent gains more points than beating a weaker one,
 // and the magnitude depends on the rating difference — exactly like chess.
@@ -56,6 +56,8 @@ export function computeRatings(movies, comparisons) {
   for (const c of comparisons) {
     const { a, b, winner } = c
     if (ratings[a] === undefined || ratings[b] === undefined) continue
+    // "don't know" carries no information → skip (no rating change).
+    if (winner !== 'a' && winner !== 'b') continue
 
     comparisonCount[a]++
     comparisonCount[b]++
@@ -65,18 +67,8 @@ export function computeRatings(movies, comparisons) {
     const expectedB = 1 - expectedA
 
     // Actual scores.
-    let scoreA, scoreB
-    if (winner === 'a') {
-      scoreA = 1
-      scoreB = 0
-    } else if (winner === 'b') {
-      scoreA = 0
-      scoreB = 1
-    } else {
-      // "don't know" → draw (0.5 each).
-      scoreA = 0.5
-      scoreB = 0.5
-    }
+    const scoreA = winner === 'a' ? 1 : 0
+    const scoreB = winner === 'b' ? 1 : 0
 
     // Update ratings.
     ratings[a] += K_FACTOR * (scoreA - expectedA)
