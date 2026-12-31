@@ -17,36 +17,64 @@ export default function BulkImport({ onClose }) {
   const getCategoryFromRating = (rating) => {
     const num = parseFloat(rating)
     if (isNaN(num)) return 'meh'
-    // Adattabile a Letterboxd (1-5) o IMDb (1-10)
-    // Se il voto è alto (> 4 su 5 o > 7 su 10) -> Loved
-    if (num >= 4.0 && num <= 5.0) return 'good'
-    if (num >= 7.0 && num <= 10.0) return 'good'
-    if (num <= 2.5 && num <= 5.0) return 'bad'
-    if (num <= 5.0 && num <= 10.0) return 'bad'
+    // Supporta Letterboxd (1-5) e IMDb (1-10)
+    // Se il voto è alto (> 4 su 5 o > 7 su 10) -> Loved/Good
+    if ((num >= 4.0 && num <= 5.0) || (num >= 7.0 && num <= 10.0)) return 'good'
+    // Se il voto è basso (<= 2.5 su 5 o <= 5 su 10) -> Bad/Hated
+    if ((num <= 2.5 && num <= 5.0) || (num <= 5.0 && num <= 10.0)) return 'bad'
     return 'meh'
   }
 
-  async function handleImport() {
-    if (!input.trim()) return
+  async function handleImport(data = input) {
+    if (!data || (typeof data === 'string' && !data.trim())) return
     setStatus('parsing')
     setError(null)
     setProgress(0)
 
     try {
-      const lines = input.split('\n').filter(l => l.trim()).map(l => l.trim())
-      const tasks = lines.map(line => {
-        const parts = line.split(/[-:]|(\s\d+\.?\d*)/)
-        const ratingMatch = line.match(/(\d+\.?\d*)$/)
-        const rating = ratingMatch ? ratingMatch[1] : null
-        const title = line.replace(ratingMatch ? ratingMatch[0] : '', '').replace(/[-:]/g, '').trim()
-        return { title, rating }
-      })
+      let tasks = []
+      
+      if (typeof data === 'string') {
+        const lines = data.split('\n').filter(l => l.trim()).map(l => l.trim())
+        tasks = lines.map(line => {
+          // Detect CSV format: contains multiple commas
+          if (line.includes(',') && line.split(',').length >= 5) {
+            const parts = line.split(',')
+            return { 
+              title: parts[1]?.trim() || '', 
+              rating: parts[4]?.trim() || null 
+            }
+          }
+          // Fallback to standard title - rating format
+          const ratingMatch = line.match(/(\d+\.?\d*)$/)
+          const rating = ratingMatch ? ratingMatch[1] : null
+          const title = line.replace(ratingMatch ? ratingMatch[0] : '', '').replace(/[-:]/g, '').trim()
+          return { title, rating }
+        })
+      } else if (data instanceof File) {
+        // Handle File Object from input
+        const text = await data.text()
+        tasks = text.split('\n').filter(l => l.trim()).map(l => {
+          if (l.includes(',') && l.split(',').length >= 5) {
+            const parts = l.split(',')
+            return { 
+              title: parts[1]?.trim() || '', 
+              rating: parts[4]?.trim() || null 
+            }
+          }
+          const ratingMatch = l.match(/(\d+\.?\d*)$/)
+          const rating = ratingMatch ? ratingMatch[1] : null
+          const title = l.replace(ratingMatch ? ratingMatch[0] : '', '').replace(/[-:]/g, '').trim()
+          return { title, rating }
+        })
+      }
 
       const results = []
       for (let i = 0; i < tasks.length; i++) {
         const { title, rating } = tasks[i]
-        setStatus('searching')
+        if (!title) continue
         
+        setStatus('searching')
         try {
           const found = await searchMovies(title)
           if (found.length > 0) {
@@ -97,6 +125,20 @@ export default function BulkImport({ onClose }) {
           <code className="mono">Pulp Fiction - 8.5</code>
         </p>
         
+        <div className="file-upload-container">
+          <input
+            type="file"
+            accept=".csv,.txt"
+            className="file-input"
+            onChange={(e) => {
+              const file = e.target.files[0]
+              if (file) {
+                handleImport(file)
+              }
+            }}
+          />
+        </div>
+
         <textarea
           className="search-input"
           placeholder="Paste your titles here..."
@@ -108,7 +150,7 @@ export default function BulkImport({ onClose }) {
         <div className="import-actions">
           <button 
             className="btn btn-primary" 
-            onClick={handleImport}
+            onClick={() => handleImport(input)}
             disabled={status === 'searching' || status === 'parsing'}
           >
             {status === 'idle' ? 'Start Import' : `Importing ${status}... (${progress}%)`}
