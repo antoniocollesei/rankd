@@ -26,6 +26,11 @@ jobs:
         run: npm install
 
       - name: Build
+        env:
+          # Shared TMDB key baked into the bundle so every visitor gets it.
+          # Set the repo secret TMDB_API_KEY to enable; if absent the app
+          # falls back to a per-browser key in Settings.
+          VITE_TMDB_API_KEY: ${{ secrets.TMDB_API_KEY }}
         run: npm run build
 
       - name: Upload artifact
