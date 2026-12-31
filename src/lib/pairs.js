@@ -48,3 +48,43 @@ export function pickComparisonPair(movies, ratings, comparisonCount, rng = Math.
   const second = top[Math.floor(rng() * top.length)]
   return [first, second]
 }
+
+/**
+ * Chooses a group of `n` movies to compare together (best/worst of n).
+ * Picks a seed (weighted toward less-compared) then the n-1 closest by Elo,
+ * so the group is tight and each pick is maximally informative.
+ * @returns {string[] | null} array of n movie ids, or null if impossible
+ */
+export function pickGroup(movies, ratings, comparisonCount, n = 4, rng = Math.random) {
+  const ids = Object.keys(movies)
+  if (ids.length < n) return null
+
+  const weights = ids.map((id) => 1 + 1 / (1 + (comparisonCount[id] || 0)))
+  const total = weights.reduce((s, w) => s + w, 0)
+  let r = rng() * total
+  let first = ids[ids.length - 1]
+  for (let i = 0; i < ids.length; i++) {
+    r -= weights[i]
+    if (r <= 0) {
+      first = ids[i]
+      break
+    }
+  }
+
+  const others = ids
+    .filter((id) => id !== first)
+    .sort(
+      (x, y) =>
+        Math.abs(ratings[x] - ratings[first]) -
+        Math.abs(ratings[y] - ratings[first]),
+    )
+  // Take a few of the closest, then shuffle slightly for variety.
+  const pool = others.slice(0, Math.min(others.length, (n - 1) + 3))
+  const chosen = []
+  while (chosen.length < n - 1 && pool.length) {
+    const i = Math.floor(rng() * pool.length)
+    chosen.push(pool[i])
+    pool.splice(i, 1)
+  }
+  return [first, ...chosen]
+}

@@ -1,7 +1,7 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useStore } from '../lib/store'
-import { computeRatings, expectedScore, PROVISIONAL_THRESHOLD } from '../lib/bt'
-import { pickComparisonPair } from '../lib/pairs'
+import { computeRatings } from '../lib/bt'
+import { pickComparisonPair, pickGroup } from '../lib/pairs'
 import { posterUrl } from '../lib/tmdb'
 
 function Poster({ movie, big }) {
@@ -13,6 +13,8 @@ function Poster({ movie, big }) {
   )
 }
 
+const GROUP_SIZE = 4
+
 export default function Compare() {
   const { state, dispatch } = useStore()
   const { movies, comparisons } = state
@@ -22,17 +24,33 @@ export default function Compare() {
     [movies, comparisons],
   )
 
-  const [pair, setPair] = useState(null)
+  const [mode, setMode] = useState('group') // 'group' | 'pair'
   const [voted, setVoted] = useState(0)
 
-  // Keep a valid pair; draw a new one when needed.
+  // --- 1v1 state ---
+  const [pair, setPair] = useState(null)
   useEffect(() => {
-    const valid =
-      pair && movies[pair[0]] && movies[pair[1]]
+    if (mode !== 'pair') return
+    const valid = pair && movies[pair[0]] && movies[pair[1]]
     if (!valid) setPair(pickComparisonPair(movies, ratings, comparisonCount))
-  }, [pair, movies, ratings, comparisonCount])
+  }, [pair, mode, movies, ratings, comparisonCount])
 
-  if (Object.keys(movies).length < 2) {
+  // --- group state ---
+  const [group, setGroup] = useState(null)
+  const [phase, setPhase] = useState('best') // 'best' | 'worst'
+  const [best, setBest] = useState(null)
+  useEffect(() => {
+    if (mode !== 'group') return
+    const valid = group && group.length === GROUP_SIZE && group.every((id) => movies[id])
+    if (!valid) {
+      setGroup(pickGroup(movies, ratings, comparisonCount, GROUP_SIZE))
+      setPhase('best')
+      setBest(null)
+    }
+  }, [group, mode, movies, ratings, comparisonCount])
+
+  const movieCount = Object.keys(movies).length
+  if (movieCount < 2) {
     return (
       <div className="empty-state">
         <h2>Not enough movies yet</h2>
@@ -44,44 +62,126 @@ export default function Compare() {
     )
   }
 
-  if (!pair) {
-    return (
-      <div className="empty-state">
-        <h2>Nothing to compare</h2>
-        <p>Add more movies to your library.</p>
-      </div>
-    )
-  }
-
-  const [idA, idB] = pair
-  const movieA = movies[idA]
-  const movieB = movies[idB]
-
   function vote(winner) {
-    dispatch({ type: 'ADD_COMPARISON', a: idA, b: idB, winner })
+    dispatch({ type: 'ADD_COMPARISON', a: pair[0], b: pair[1], winner })
     setVoted((v) => v + 1)
     setPair(pickComparisonPair(movies, ratings, comparisonCount))
   }
 
+  function onGroupClick(id) {
+    if (phase === 'best') {
+      setBest(id)
+      setPhase('worst')
+      return
+    }
+    if (id === best) return
+    // best beats every other in the group
+    for (const o of group) {
+      if (o !== best) dispatch({ type: 'ADD_COMPARISON', a: best, b: o, winner: 'a' })
+    }
+    // worst loses to everyone except best (already recorded)
+    for (const o of group) {
+      if (o !== best && o !== id) dispatch({ type: 'ADD_COMPARISON', a: o, b: id, winner: 'a' })
+    }
+    setVoted((v) => v + 1)
+    setBest(null)
+    setPhase('best')
+    setGroup(pickGroup(movies, ratings, comparisonCount, GROUP_SIZE))
+  }
+
+  function skipGroup() {
+    setVoted((v) => v + 1)
+    setBest(null)
+    setPhase('best')
+    setGroup(pickGroup(movies, ratings, comparisonCount, GROUP_SIZE))
+  }
+
   return (
     <div className="compare">
-      <p className="compare-hint">Which movie is better?</p>
-      <div className="duel">
-        <button className="duel-card" onClick={() => vote('a')}>
-          <Poster movie={movieA} big />
-          <span className="duel-title">{movieA.title}</span>
-          {movieA.year && <span className="duel-year">{movieA.year}</span>}
+      <div className="mode-toggle">
+        <button
+          className={`chip ${mode === 'group' ? 'chip-active' : ''}`}
+          onClick={() => setMode('group')}
+        >
+          Group of {GROUP_SIZE}
         </button>
-        <span className="duel-vs">VS</span>
-        <button className="duel-card" onClick={() => vote('b')}>
-          <Poster movie={movieB} big />
-          <span className="duel-title">{movieB.title}</span>
-          {movieB.year && <span className="duel-year">{movieB.year}</span>}
+        <button
+          className={`chip ${mode === 'pair' ? 'chip-active' : ''}`}
+          onClick={() => setMode('pair')}
+        >
+          1 vs 1
         </button>
       </div>
-      <button className="btn btn-ghost dontknow" onClick={() => vote('none')}>
-        🤷 Don't know — skip this pair
-      </button>
+
+      {mode === 'group' ? (
+        !group ? (
+          <div className="empty-state">
+            <h2>Nothing to compare</h2>
+            <p>Add more movies to your library.</p>
+          </div>
+        ) : (
+          <>
+            <p className="compare-hint">
+              {phase === 'best'
+                ? `Pick the BEST of these ${GROUP_SIZE}`
+                : `Now pick the WORST of the rest`}
+            </p>
+            <div className="duel-grid">
+              {group.map((id) => {
+                const m = movies[id]
+                const isBest = id === best
+                return (
+                  <button
+                    key={id}
+                    className={`duel-card group-card ${isBest ? 'picked-best' : ''}`}
+                    onClick={() => onGroupClick(id)}
+                    disabled={phase === 'worst' && isBest}
+                  >
+                    <Poster movie={m} big />
+                    <span className="duel-title">{m.title}</span>
+                    {m.year && <span className="duel-year">{m.year}</span>}
+                  </button>
+                )
+              })}
+            </div>
+            <button className="btn btn-ghost dontknow" onClick={skipGroup}>
+              🤷 Skip this group
+            </button>
+          </>
+        )
+      ) : (
+        !pair || !movies[pair[0]] || !movies[pair[1]] ? (
+          <div className="empty-state">
+            <h2>Nothing to compare</h2>
+            <p>Add more movies to your library.</p>
+          </div>
+        ) : (
+          <>
+            <p className="compare-hint">Which movie is better?</p>
+            <div className="duel">
+              <button className="duel-card" onClick={() => vote('a')}>
+                <Poster movie={movies[pair[0]]} big />
+                <span className="duel-title">{movies[pair[0]].title}</span>
+                {movies[pair[0]].year && (
+                  <span className="duel-year">{movies[pair[0]].year}</span>
+                )}
+              </button>
+              <span className="duel-vs">VS</span>
+              <button className="duel-card" onClick={() => vote('b')}>
+                <Poster movie={movies[pair[1]]} big />
+                <span className="duel-title">{movies[pair[1]].title}</span>
+                {movies[pair[1]].year && (
+                  <span className="duel-year">{movies[pair[1]].year}</span>
+                )}
+              </button>
+            </div>
+            <button className="btn btn-ghost dontknow" onClick={() => vote('none')}>
+              🤷 Don't know — skip this pair
+            </button>
+          </>
+        )
+      )}
+
       {voted > 0 && (
         <p className="compare-stats">
           {comparisons.filter((c) => c.winner !== 'none').length} duels decided ·{' '}
@@ -89,9 +189,9 @@ export default function Compare() {
         </p>
       )}
       <p className="compare-tip">
-        Tip: duels focus on movies with similar standing and few comparisons, so
-        your ranking grows fast. Check the <strong>Leaderboard</strong> to see it
-        take shape.
+        {mode === 'group'
+          ? 'Group mode extracts several comparisons per click: the best wins against everyone, the worst loses to everyone — so four films move per interaction.'
+          : 'Duels focus on movies with similar standing and few comparisons, so your ranking grows fast.'}
       </p>
     </div>
   )
