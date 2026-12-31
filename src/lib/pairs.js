@@ -1,0 +1,50 @@
+// Chooses the next head-to-head pair.
+//
+// Strategy (from the agreed design):
+//  - Movies with fewer comparisons are picked more often (cold-start boost).
+//  - 70% of duels stay inside the same initial category (the categories are
+//    a prior: same-category duels are the most informative for ordering),
+//    30% cross categories to validate the prior.
+//  - Within that, prefer movies with a close Bradley-Terry strength, picking
+//    randomly among the 3 closest to keep things unpredictable.
+
+/**
+ * @returns {[string, string] | null} pair of movie ids, or null if impossible
+ */
+export function pickComparisonPair(movies, ratings, comparisonCount, rng = Math.random) {
+  const ids = Object.keys(movies)
+  if (ids.length < 2) return null
+
+  // Weight toward less-compared movies.
+  const weights = ids.map((id) => 1 + 1 / (1 + (comparisonCount[id] || 0)))
+  const total = weights.reduce((s, w) => s + w, 0)
+  let r = rng() * total
+  let first = ids[ids.length - 1]
+  for (let i = 0; i < ids.length; i++) {
+    r -= weights[i]
+    if (r <= 0) {
+      first = ids[i]
+      break
+    }
+  }
+
+  const sameCategory = rng() < 0.7
+  let candidates = ids.filter(
+    (id) =>
+      id !== first &&
+      (!sameCategory || movies[id].category === movies[first].category),
+  )
+  if (candidates.length === 0) {
+    candidates = ids.filter((id) => id !== first)
+  }
+  if (candidates.length === 0) return null
+
+  candidates.sort(
+    (x, y) =>
+      Math.abs(ratings[x] - ratings[first]) -
+      Math.abs(ratings[y] - ratings[first]),
+  )
+  const top = candidates.slice(0, Math.min(3, candidates.length))
+  const second = top[Math.floor(rng() * top.length)]
+  return [first, second]
+}

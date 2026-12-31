@@ -1,0 +1,66 @@
+// Thin TMDB API client. The v3 key is read from the build-time env var or,
+// as a fallback (handy for static deploys), from a key pasted in Settings.
+
+const BASE = 'https://api.themoviedb.org/3'
+const IMG = 'https://image.tmdb.org/t/p'
+const KEY_STORAGE = 'rankd.tmdbKey'
+
+export function getApiKey() {
+  return (
+    import.meta.env.VITE_TMDB_API_KEY ||
+    localStorage.getItem(KEY_STORAGE) ||
+    ''
+  )
+}
+
+export function setApiKey(key) {
+  if (key) localStorage.setItem(KEY_STORAGE, key)
+  else localStorage.removeItem(KEY_STORAGE)
+}
+
+export class NoKeyError extends Error {
+  constructor() {
+    super('No TMDB API key configured')
+    this.name = 'NoKeyError'
+  }
+}
+
+export async function tmdb(path, params = {}) {
+  const key = getApiKey()
+  if (!key) throw new NoKeyError()
+  const url = new URL(BASE + path)
+  url.searchParams.set('api_key', key)
+  url.searchParams.set('language', 'en-US')
+  for (const [k, v] of Object.entries(params)) url.searchParams.set(k, v)
+  const res = await fetch(url)
+  if (!res.ok) throw new Error(`TMDB request failed (${res.status})`)
+  return res.json()
+}
+
+export function posterUrl(path, size = 'w342') {
+  return path ? `${IMG}/${size}${path}` : null
+}
+
+/** Search the movie catalog. Returns raw TMDB result items. */
+export async function searchMovies(query, year) {
+  const data = await tmdb('/search/movie', { query, ...(year ? { year } : {}) })
+  return data.results || []
+}
+
+/** Highest rated movies of all time (used for "For you" recommendations). */
+export async function topRatedMovies(page = 1) {
+  const data = await tmdb('/movie/top_rated', { page })
+  return data.results || []
+}
+
+/** Normalize a TMDB movie item into our internal movie shape. */
+export function toMovie(item, category) {
+  return {
+    id: String(item.id),
+    title: item.title || item.original_title || 'Unknown title',
+    year: (item.release_date || '').slice(0, 4),
+    poster_path: item.poster_path || null,
+    category,
+    addedAt: Date.now(),
+  }
+}
