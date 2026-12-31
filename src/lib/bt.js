@@ -1,16 +1,17 @@
-// Bradley-Terry ranking with continuous rating-based priors.
+// Classic Elo ranking (chess-style).
 //
-// Every movie is seeded with a "prior" score in [0, 1] that encodes how the
-// owner originally rated it. That prior is turned into pseudo-results ("prior
-// games") against a phantom average opponent (strength 1.0), producing an
-// initial draft leaderboard purely from the ratings. Real head-to-head duels
-// then update the strengths via the classic Zermelo / MM iteration:
+// Each movie starts with an initial score based on its category:
+//   - Loved  → 1500
+//   - Okay   → 1000
+//   - Disliked → 500
 //
-//   beta_i <- W_i / sum_j n_ij / (beta_i + beta_j)
+// Every duel updates the scores using the standard Elo formula:
+//   - Expected score: E_A = 1 / (1 + 10^((R_B - R_A) / 400))
+//   - Rating change:  ΔR = K × (S - E)
+//     where S = 1 (win), 0 (loss), or 0.5 (draw / "don't know")
 //
-// So the draft starts from the rating distribution and the battles refine it
-// in a chess-like (Elo/Bradley-Terry) manner. Comparisons marked "don't know"
-// carry no information and are ignored here (but still counted for stats).
+// So beating a stronger opponent gains more points than beating a weaker one,
+// and the magnitude depends on the rating difference — exactly like chess.
 
 export const CATEGORIES = ['good', 'meh', 'bad']
 
@@ -20,43 +21,24 @@ export const CATEGORY_LABELS = {
   bad: "Didn't like it",
 }
 
-// Number of virtual games the prior is worth. Higher = the initial rating has
-// more weight; lower = duels override the prior faster.
-const PRIOR_GAMES = 4
-
-// Fallback pseudo-results used only when a movie has no numeric `prior`
-// (e.g. manually added without a rating). Keyed by category.
-const PRIOR = {
-  good: { wins: 4, losses: 0 },
-  meh: { wins: 2, losses: 2 },
-  bad: { wins: 0, losses: 4 },
+// Starting Elo score per category.
+export const INITIAL_RATING = {
+  good: 1500,
+  meh: 1000,
+  bad: 500,
 }
 
-const PHANTOM = 1.0 // phantom average opponent strength
-const MIN_BETA = 0.01
+// K-factor: how much a single duel can change a rating.
+// 32 is the classic chess value; feels right for ~700 movies.
+export const K_FACTOR = 32
 
 /**
- * Resolve the pseudo-results a movie contributes from its initial rating.
- * Prefers the continuous `prior` (0..1); falls back to category priors.
- * @param {Object} movie { category, prior? }
- * @returns {{ wins: number, losses: number }}
- */
-export function priorGames(movie) {
-  const p = movie && movie.prior
-  if (typeof p === 'number' && p >= 0 && p <= 1) {
-    const wins = Math.round(PRIOR_GAMES * p)
-    return { wins, losses: PRIOR_GAMES - wins }
-  }
-  return PRIOR[movie && movie.category] || PRIOR.meh
-}
-
-/**
- * Compute Bradley-Terry strengths for all movies.
- * @param {Object} movies      map id -> { category, prior?, ... }
+ * Compute Elo ratings for all movies.
+ * @param {Object} movies      map id -> { category, ... }
  * @param {Array}  comparisons list of { a, b, winner: 'a'|'b'|'none' }
  * @returns {{ ratings: Object<string, number>, comparisonCount: Object<string, number> }}
  */
-export function computeRatings(movies, comparisons, iterations = 300) {
+export function computeRatings(movies, comparisons) {
   const ids = Object.keys(movies)
   /** @type {Object<string, number>} */
   const ratings = {}
@@ -64,75 +46,52 @@ export function computeRatings(movies, comparisons, iterations = 300) {
   const comparisonCount = {}
   if (ids.length === 0) return { ratings, comparisonCount }
 
-  const W = Object.create(null) // wins (real + prior)
-  const realCount = Object.create(null) // real comparisons only
-  const priorWL = Object.create(null) // prior wins/losses per movie
-  const pairN = new Map() // "idA|idB" (sorted) -> count of real decisions
-
+  // Initialize with category-based starting ratings.
   for (const id of ids) {
-    W[id] = 0
-    realCount[id] = 0
-    ratings[id] = 1.0
-    priorWL[id] = priorGames(movies[id])
+    ratings[id] = INITIAL_RATING[movies[id].category] ?? 1000
+    comparisonCount[id] = 0
   }
 
+  // Apply each duel in chronological order.
   for (const c of comparisons) {
-    const { a, b } = c
-    if (W[a] === undefined || W[b] === undefined) continue
-    realCount[a]++
-    realCount[b]++
-    if (c.winner === 'none') continue // "don't know": no information
-    const [winner, loser] = c.winner === 'a' ? [a, b] : [b, a]
-    W[winner] += 1
-    const key = a < b ? `${a}|${b}` : `${b}|${a}`
-    pairN.set(key, (pairN.get(key) || 0) + 1)
-  }
+    const { a, b, winner } = c
+    if (ratings[a] === undefined || ratings[b] === undefined) continue
 
-  // Add prior pseudo-results (the rating-based draft).
-  for (const id of ids) {
-    W[id] += priorWL[id].wins
-  }
+    comparisonCount[a]++
+    comparisonCount[b]++
 
-  // Zermelo (MM) iterations, using the previous strengths each sweep.
-  for (let it = 0; it < iterations; it++) {
-    const next = Object.create(null)
-    let delta = 0
+    // Expected scores.
+    const expectedA = 1 / (1 + Math.pow(10, (ratings[b] - ratings[a]) / 400))
+    const expectedB = 1 - expectedA
 
-    // Pre-compute, per movie, the sum over real opponents.
-    const realDenom = Object.create(null)
-    for (const id of ids) realDenom[id] = 0
-    for (const [key, n] of pairN) {
-      const [x, y] = key.split('|')
-      const term = n / (ratings[x] + ratings[y])
-      realDenom[x] += term
-      realDenom[y] += term
+    // Actual scores.
+    let scoreA, scoreB
+    if (winner === 'a') {
+      scoreA = 1
+      scoreB = 0
+    } else if (winner === 'b') {
+      scoreA = 0
+      scoreB = 1
+    } else {
+      // "don't know" → draw (0.5 each).
+      scoreA = 0.5
+      scoreB = 0.5
     }
 
-    for (const id of ids) {
-      const p = priorWL[id]
-      // Prior losses count as games vs the phantom opponent.
-      const denom = realDenom[id] + p.losses / (ratings[id] + PHANTOM)
-      next[id] = Math.max(W[id] / denom, MIN_BETA)
-      delta = Math.max(delta, Math.abs(next[id] - ratings[id]))
-    }
-
-    for (const id of ids) ratings[id] = next[id]
-    if (delta < 1e-10) break
+    // Update ratings.
+    ratings[a] += K_FACTOR * (scoreA - expectedA)
+    ratings[b] += K_FACTOR * (scoreB - expectedB)
   }
 
-  // Normalize so the geometric mean is 1.0 ("average movie of your library").
-  let logSum = 0
-  for (const id of ids) logSum += Math.log(ratings[id])
-  const geo = Math.exp(logSum / ids.length)
-  for (const id of ids) ratings[id] /= geo
-
-  for (const id of ids) comparisonCount[id] = realCount[id]
   return { ratings, comparisonCount }
 }
 
-/** Expected win probability of `beta` against a phantom average movie. */
-export function expectedScore(beta) {
-  return beta / (beta + PHANTOM)
+/**
+ * Expected win probability of a movie with rating `rA` against one with `rB`.
+ * (Kept for UI compatibility — e.g. "expected win rate vs average movie".)
+ */
+export function expectedScore(ratingA, ratingB = 1000) {
+  return 1 / (1 + Math.pow(10, (ratingB - ratingA) / 400))
 }
 
 /** A movie is "provisional" until it has taken part in enough real duels. */

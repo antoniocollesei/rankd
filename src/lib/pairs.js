@@ -5,8 +5,8 @@
 //  - 70% of duels stay inside the same initial category (the categories are
 //    a prior: same-category duels are the most informative for ordering),
 //    30% cross categories to validate the prior.
-//  - Within that, prefer movies with a close Bradley-Terry strength, picking
-//    randomly among the 3 closest to keep things unpredictable.
+//  - Within that, prefer movies with a close Elo rating, picking randomly
+//    among the 3 closest to keep things unpredictable.
 
 /**
  * @returns {[string, string] | null} pair of movie ids, or null if impossible

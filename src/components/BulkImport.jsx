@@ -7,9 +7,9 @@ import { searchMovies, toMovie } from '../lib/tmdb'
 // Instead of fixed thresholds, we split the imported ratings into three
 // equal-density groups (terciles) of the observed distribution. The bottom
 // third becomes "bad", the middle third "meh", the top third "good". Each
-// movie also gets a continuous prior score in [0, 1] (its normalized position
-// in the rating range) which seeds the initial draft leaderboard; duels then
-// refine it via Bradley-Terry.
+// category maps to a starting Elo score (500 / 1000 / 1500); duels then move
+// points chess-style. We also store a continuous prior in [0, 1] used only to
+// order films sensibly within a category in the initial draft.
 
 /** Parse one input line into { title, rating }. Supports CSV and "Title - 4.5". */
 function parseLine(line) {

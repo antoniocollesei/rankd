@@ -2,7 +2,6 @@ import { useMemo } from 'react'
 import { useStore } from '../lib/store'
 import {
   computeRatings,
-  expectedScore,
   CATEGORY_LABELS,
   PROVISIONAL_THRESHOLD,
 } from '../lib/bt'
@@ -20,7 +19,13 @@ export default function Leaderboard() {
   const ranked = useMemo(
     () =>
       Object.keys(movies)
-        .sort((a, b) => ratings[b] - ratings[a])
+        // Sort by Elo score (desc); tie-break by the imported rating prior so
+        // the initial draft is ordered sensibly within each category.
+        .sort(
+          (a, b) =>
+            ratings[b] - ratings[a] ||
+            (movies[b].prior ?? 0.5) - (movies[a].prior ?? 0.5),
+        )
         .map((id) => ({ movie: movies[id], id })),
     [movies, ratings],
   )
@@ -34,7 +39,7 @@ export default function Leaderboard() {
     )
   }
 
-  const maxBeta = Math.max(...ranked.map((r) => r.movie && ratings[r.id]))
+  const maxScore = Math.max(...ranked.map((r) => ratings[r.id]))
 
   return (
     <div>
@@ -47,7 +52,7 @@ export default function Leaderboard() {
       </div>
       <ol className="leaderboard">
         {ranked.map(({ movie, id }, index) => {
-          const beta = ratings[id]
+          const score = ratings[id]
           const count = comparisonCount[id] || 0
           const provisional = count < PROVISIONAL_THRESHOLD
           const src = posterUrl(movie.poster_path, 'w92')
@@ -72,22 +77,22 @@ export default function Leaderboard() {
                 <span className="lb-bar">
                   <span
                     className="lb-bar-fill"
-                    style={{ width: `${Math.round((beta / maxBeta) * 100)}%` }}
+                    style={{ width: `${Math.round((score / maxScore) * 100)}%` }}
                   />
                 </span>
               </span>
-              <span className="lb-score" title="Expected win rate vs an average movie">
-                {Math.round(expectedScore(beta) * 100)}%
+              <span className="lb-score" title="Elo rating">
+                {Math.round(score)}
               </span>
             </li>
           )
         })}
       </ol>
       <p className="compare-tip">
-        Strengths use Bradley-Terry: your imported ratings seed an initial draft
-        (the rating distribution is split into thirds), and every duel refines it
-        chess-like. The percentage is the expected win rate against an average
-        movie of your library.
+        Classic Elo (chess-style): movies start at 1500 / 1000 / 500 depending on
+        their category, and every duel moves points between them — beating a
+        stronger film wins more points than beating a weaker one, scaled by the
+        rating gap.
       </p>
     </div>
   )
