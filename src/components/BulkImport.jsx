@@ -8,7 +8,7 @@ import {
 } from '../lib/tmdb'
 
 export default function BulkImport({ onClose }) {
-  const { dispatch } = useStore()
+  const { state, dispatch } = useStore()
   const [input, setInput] = useState('')
   const [status, setStatus] = useState('idle') // idle | parsing | searching | done | error
   const [progress, setProgress] = useState(0)
@@ -89,7 +89,7 @@ export default function BulkImport({ onClose }) {
         setProgress(Math.round(((i + 1) / tasks.length) * 100))
       }
 
-      const currentMovies = Object.values(dispatch.state.movies)
+      const currentMovies = Object.values(state.movies)
       const existingIds = new Set(currentMovies.map(m => m.id))
       
       const newMovies = results.filter(m => !existingIds.has(m.id))
