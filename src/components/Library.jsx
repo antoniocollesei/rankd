@@ -1,19 +1,24 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useStore } from '../lib/store'
 import { CATEGORIES, CATEGORY_LABELS } from '../lib/bt'
 import {
   searchMovies,
+  movieDetails,
   posterUrl,
+  toMovie,
   NoKeyError,
 } from '../lib/tmdb'
 import BulkImport from './BulkImport'
 
 function AddMovieOverlay({ onClose }) {
   const { dispatch } = useStore()
+  const timer = useRef(null)
   const [query, setQuery] = useState('')
   const [results, setResults] = useState([])
   const [status, setStatus] = useState('idle') // idle | loading | error | nokey
-  const [picked, setPicked] = useState(null) // TMDB item awaiting category
+  const [picked, setPicked] = useState(null) // TMDB search item awaiting category
+  const [detail, setDetail] = useState(null) // fetched details (plot + cast)
+  const [detailStatus, setDetailStatus] = useState('idle') // idle | loading | error
 
   useEffect(() => {
     clearTimeout(timer.current)
@@ -37,12 +42,23 @@ function AddMovieOverlay({ onClose }) {
 
   function choose(item) {
     setPicked(item)
+    setDetail(null)
+    setDetailStatus('loading')
+    movieDetails(item.id)
+      .then((d) => {
+        setDetail(d)
+        setDetailStatus('idle')
+      })
+      .catch(() => setDetailStatus('error'))
   }
 
   function confirmAdd(category) {
     dispatch({ type: 'ADD_MOVIE', movie: toMovie(picked, category) })
     setPicked(null)
+    setDetail(null)
   }
+
+  const cast = (detail?.credits?.cast || []).slice(0, 8)
 
   return (
     <div className="overlay" onClick={onClose}>
@@ -53,24 +69,65 @@ function AddMovieOverlay({ onClose }) {
         </div>
 
         {picked ? (
-          <div className="pick-category">
-            <p>
-              <strong>{picked.title}</strong> — how did you like it?
-              <br />
-              <span className="muted">
-                This is only a starting point (a prior); duels will refine it.
-              </span>
-            </p>
-            <div className="category-buttons">
-              {CATEGORIES.map((cat) => (
-                <button
-                  key={cat}
-                  className={`btn cat-btn cat-${cat}`}
-                  onClick={() => confirmAdd(cat)}
-                >
-                  {CATEGORY_LABELS[cat]}
-                </button>
-              ))}
+          <div className="movie-detail">
+            <div className="movie-detail-top">
+              {posterUrl(picked.poster_path, 'w185') ? (
+                <img
+                  className="movie-detail-poster"
+                  src={posterUrl(picked.poster_path, 'w185')}
+                  alt=""
+                />
+              ) : (
+                <div className="movie-detail-poster poster-fallback">🎬</div>
+              )}
+              <div className="movie-detail-info">
+                <h3>
+                  {detail?.title || picked.title}{' '}
+                  <span className="muted">
+                    ({(detail?.release_date || picked.release_date || '').slice(0, 4)})
+                  </span>
+                </h3>
+                {detailStatus === 'loading' && <p className="muted">Loading details…</p>}
+                {detailStatus === 'error' && (
+                  <p className="muted">Could not load full details.</p>
+                )}
+                {detail?.overview && (
+                  <p className="movie-detail-plot">{detail.overview}</p>
+                )}
+                {cast.length > 0 && (
+                  <div className="movie-cast">
+                    <span className="movie-cast-label">Top cast</span>
+                    <div className="movie-cast-list">
+                      {cast.map((a) => (
+                        <span className="cast-chip" key={a.cast_id || a.id}>
+                          {a.name}
+                        </span>
+                      ))}
+                    </div>
+                  </div>
+                )}
+              </div>
+            </div>
+
+            <div className="pick-category">
+              <p>
+                <strong>Add to your watched list</strong> — first verdict:
+                <br />
+                <span className="muted">
+                  This is only a starting point (a prior); duels will refine it.
+                </span>
+              </p>
+              <div className="category-buttons">
+                {CATEGORIES.map((cat) => (
+                  <button
+                    key={cat}
+                    className={`btn cat-btn cat-${cat}`}
+                    onClick={() => confirmAdd(cat)}
+                  >
+                    {CATEGORY_LABELS[cat]}
+                  </button>
+                ))}
+              </div>
             </div>
             <button className="btn btn-ghost" onClick={() => setPicked(null)}>
               ← Back to search

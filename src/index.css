@@ -615,6 +615,76 @@ textarea.search-input {
   margin-bottom: 6px;
 }
 
+/* ---------- Movie detail (add-movie) ---------- */
+.movie-detail {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+.movie-detail-top {
+  display: flex;
+  gap: 18px;
+  align-items: flex-start;
+}
+.movie-detail-poster {
+  width: 130px;
+  flex-shrink: 0;
+  border-radius: 12px;
+  object-fit: cover;
+  aspect-ratio: 2 / 3;
+  background: var(--surface-2);
+  box-shadow: var(--shadow-sm);
+}
+.movie-detail-info {
+  flex: 1;
+  min-width: 0;
+}
+.movie-detail-info h3 {
+  margin-bottom: 4px;
+  font-size: 1.2rem;
+}
+.movie-detail-plot {
+  color: var(--text-2);
+  font-size: 0.92rem;
+  line-height: 1.6;
+  margin: 8px 0 12px;
+}
+.movie-cast {
+  margin-top: 4px;
+}
+.movie-cast-label {
+  display: block;
+  font-size: 0.72rem;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--text-3);
+  font-weight: 700;
+  margin-bottom: 8px;
+}
+.movie-cast-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.cast-chip {
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  color: var(--text-2);
+  font-size: 0.82rem;
+  font-weight: 500;
+}
+@media (max-width: 480px) {
+  .movie-detail-top {
+    flex-direction: column;
+  }
+  .movie-detail-poster {
+    width: 110px;
+    margin: 0 auto;
+  }
+}
+
 /* ---------- Compare / duels ---------- */
 .compare {
   text-align: center;

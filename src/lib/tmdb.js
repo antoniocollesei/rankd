@@ -47,6 +47,14 @@ export async function searchMovies(query, year) {
   return data.results || []
 }
 
+/**
+ * Full details for one movie, including credits (plot + cast).
+ * @param {number|string} id TMDB movie id
+ */
+export async function movieDetails(id) {
+  return tmdb(`/movie/${id}`, { append_to_response: 'credits' })
+}
+
 /** Highest rated movies of all time (used for "For you" recommendations). */
 export async function topRatedMovies(page = 1) {
   const data = await tmdb('/movie/top_rated', { page })
