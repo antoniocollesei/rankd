@@ -5,6 +5,7 @@ import {
   CATEGORY_LABELS,
   PROVISIONAL_THRESHOLD,
 } from '../lib/bt'
+import { buildGraph, smoothRatings } from '../lib/graph'
 import { posterUrl } from '../lib/tmdb'
 
 export default function Leaderboard() {
@@ -15,19 +16,24 @@ export default function Leaderboard() {
     () => computeRatings(movies, comparisons),
     [movies, comparisons],
   )
+  const graph = useMemo(() => buildGraph(movies, ratings), [movies, ratings])
+  // Bounded graph smoothing refines provisional (low-comparison) scores.
+  const scores = useMemo(
+    () => smoothRatings(movies, ratings, comparisonCount, graph),
+    [movies, ratings, comparisonCount, graph],
+  )
 
   const ranked = useMemo(
     () =>
       Object.keys(movies)
-        // Sort by Elo score (desc); tie-break by the imported rating prior so
-        // the initial draft is ordered sensibly within each category.
+        // Sort by (smoothed) score desc; tie-break by the imported rating prior.
         .sort(
           (a, b) =>
-            ratings[b] - ratings[a] ||
+            scores[b] - scores[a] ||
             (movies[b].prior ?? 0.5) - (movies[a].prior ?? 0.5),
         )
         .map((id) => ({ movie: movies[id], id })),
-    [movies, ratings],
+    [movies, scores],
   )
 
   if (ranked.length === 0) {
@@ -39,7 +45,7 @@ export default function Leaderboard() {
     )
   }
 
-  const maxScore = Math.max(...ranked.map((r) => ratings[r.id]))
+  const maxScore = Math.max(...ranked.map((r) => scores[r.id]))
 
   return (
     <div>
@@ -52,7 +58,7 @@ export default function Leaderboard() {
       </div>
       <ol className="leaderboard">
         {ranked.map(({ movie, id }, index) => {
-          const score = ratings[id]
+          const score = scores[id]
           const count = comparisonCount[id] || 0
           const provisional = count < PROVISIONAL_THRESHOLD
           const src = posterUrl(movie.poster_path, 'w92')

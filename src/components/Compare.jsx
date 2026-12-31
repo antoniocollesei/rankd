@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { useStore } from '../lib/store'
 import { computeRatings } from '../lib/bt'
 import { pickComparisonPair, pickGroup } from '../lib/pairs'
+import { buildGraph, pickInformativePair } from '../lib/graph'
 import { posterUrl } from '../lib/tmdb'
 
 function Poster({ movie, big }) {
@@ -23,17 +24,22 @@ export default function Compare() {
     () => computeRatings(movies, comparisons),
     [movies, comparisons],
   )
+  const graph = useMemo(() => buildGraph(movies, ratings), [movies, ratings])
 
   const [mode, setMode] = useState('group') // 'group' | 'pair'
   const [voted, setVoted] = useState(0)
 
   // --- 1v1 state ---
   const [pair, setPair] = useState(null)
+  // Active learning: close-in-graph but under-compared pairs first.
+  const nextPair = () =>
+    pickInformativePair(movies, ratings, comparisonCount, comparisons, graph) ||
+    pickComparisonPair(movies, ratings, comparisonCount)
   useEffect(() => {
     if (mode !== 'pair') return
     const valid = pair && movies[pair[0]] && movies[pair[1]]
-    if (!valid) setPair(pickComparisonPair(movies, ratings, comparisonCount))
-  }, [pair, mode, movies, ratings, comparisonCount])
+    if (!valid) setPair(nextPair())
+  }, [pair, mode, movies, ratings, comparisonCount, comparisons, graph])
 
   // --- group state ---
   const [group, setGroup] = useState(null)
@@ -65,7 +71,7 @@ export default function Compare() {
   function vote(winner) {
     dispatch({ type: 'ADD_COMPARISON', a: pair[0], b: pair[1], winner })
     setVoted((v) => v + 1)
-    setPair(pickComparisonPair(movies, ratings, comparisonCount))
+    setPair(nextPair())
   }
 
   function onGroupClick(id) {
