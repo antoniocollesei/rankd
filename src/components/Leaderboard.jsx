@@ -84,9 +84,10 @@ export default function Leaderboard() {
         })}
       </ol>
       <p className="compare-tip">
-        Strengths use Bradley-Terry: each movie starts from a prior based on its
-        first verdict, and every duel updates it. The percentage is the expected
-        win rate against an average movie of your library.
+        Strengths use Bradley-Terry: your imported ratings seed an initial draft
+        (the rating distribution is split into thirds), and every duel refines it
+        chess-like. The percentage is the expected win rate against an average
+        movie of your library.
       </p>
     </div>
   )

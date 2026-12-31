@@ -1,14 +1,16 @@
-// Bradley-Terry ranking with category-based priors.
+// Bradley-Terry ranking with continuous rating-based priors.
 //
-// Each movie starts with pseudo-results ("prior games") derived from its
-// initial category, against a phantom average opponent (strength 1.0).
-// Real head-to-head comparisons then update the strengths via the classic
-// Zermelo / MM iteration:
+// Every movie is seeded with a "prior" score in [0, 1] that encodes how the
+// owner originally rated it. That prior is turned into pseudo-results ("prior
+// games") against a phantom average opponent (strength 1.0), producing an
+// initial draft leaderboard purely from the ratings. Real head-to-head duels
+// then update the strengths via the classic Zermelo / MM iteration:
 //
 //   beta_i <- W_i / sum_j n_ij / (beta_i + beta_j)
 //
-// Comparisons marked "don't know" carry no information and are ignored
-// here (but still counted for stats elsewhere).
+// So the draft starts from the rating distribution and the battles refine it
+// in a chess-like (Elo/Bradley-Terry) manner. Comparisons marked "don't know"
+// carry no information and are ignored here (but still counted for stats).
 
 export const CATEGORIES = ['good', 'meh', 'bad']
 
@@ -18,7 +20,12 @@ export const CATEGORY_LABELS = {
   bad: "Didn't like it",
 }
 
-// Prior pseudo-results per category (wins / losses vs the phantom average).
+// Number of virtual games the prior is worth. Higher = the initial rating has
+// more weight; lower = duels override the prior faster.
+const PRIOR_GAMES = 4
+
+// Fallback pseudo-results used only when a movie has no numeric `prior`
+// (e.g. manually added without a rating). Keyed by category.
 const PRIOR = {
   good: { wins: 4, losses: 0 },
   meh: { wins: 2, losses: 2 },
@@ -29,8 +36,23 @@ const PHANTOM = 1.0 // phantom average opponent strength
 const MIN_BETA = 0.01
 
 /**
+ * Resolve the pseudo-results a movie contributes from its initial rating.
+ * Prefers the continuous `prior` (0..1); falls back to category priors.
+ * @param {Object} movie { category, prior? }
+ * @returns {{ wins: number, losses: number }}
+ */
+export function priorGames(movie) {
+  const p = movie && movie.prior
+  if (typeof p === 'number' && p >= 0 && p <= 1) {
+    const wins = Math.round(PRIOR_GAMES * p)
+    return { wins, losses: PRIOR_GAMES - wins }
+  }
+  return PRIOR[movie && movie.category] || PRIOR.meh
+}
+
+/**
  * Compute Bradley-Terry strengths for all movies.
- * @param {Object} movies      map id -> { category, ... }
+ * @param {Object} movies      map id -> { category, prior?, ... }
  * @param {Array}  comparisons list of { a, b, winner: 'a'|'b'|'none' }
  * @returns {{ ratings: Object<string, number>, comparisonCount: Object<string, number> }}
  */
@@ -44,12 +66,14 @@ export function computeRatings(movies, comparisons, iterations = 300) {
 
   const W = Object.create(null) // wins (real + prior)
   const realCount = Object.create(null) // real comparisons only
+  const priorWL = Object.create(null) // prior wins/losses per movie
   const pairN = new Map() // "idA|idB" (sorted) -> count of real decisions
 
   for (const id of ids) {
     W[id] = 0
     realCount[id] = 0
     ratings[id] = 1.0
+    priorWL[id] = priorGames(movies[id])
   }
 
   for (const c of comparisons) {
@@ -64,10 +88,9 @@ export function computeRatings(movies, comparisons, iterations = 300) {
     pairN.set(key, (pairN.get(key) || 0) + 1)
   }
 
-  // Add prior pseudo-results.
+  // Add prior pseudo-results (the rating-based draft).
   for (const id of ids) {
-    const p = PRIOR[movies[id].category] || PRIOR.meh
-    W[id] += p.wins
+    W[id] += priorWL[id].wins
   }
 
   // Zermelo (MM) iterations, using the previous strengths each sweep.
@@ -86,7 +109,7 @@ export function computeRatings(movies, comparisons, iterations = 300) {
     }
 
     for (const id of ids) {
-      const p = PRIOR[movies[id].category] || PRIOR.meh
+      const p = priorWL[id]
       // Prior losses count as games vs the phantom opponent.
       const denom = realDenom[id] + p.losses / (ratings[id] + PHANTOM)
       next[id] = Math.max(W[id] / denom, MIN_BETA)

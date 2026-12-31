@@ -53,14 +53,21 @@ export async function topRatedMovies(page = 1) {
   return data.results || []
 }
 
-/** Normalize a TMDB movie item into our internal movie shape. */
-export function toMovie(item, category) {
+/**
+ * Normalize a TMDB movie item into our internal movie shape.
+ * @param {Object} item        raw TMDB movie result
+ * @param {string} category    one of CATEGORIES ('good' | 'meh' | 'bad')
+ * @param {number} [prior]     optional continuous prior score in [0, 1] used
+ *                             to seed the initial draft leaderboard
+ */
+export function toMovie(item, category, prior) {
   return {
     id: String(item.id),
     title: item.title || item.original_title || 'Unknown title',
     year: (item.release_date || '').slice(0, 4),
     poster_path: item.poster_path || null,
     category,
+    prior: typeof prior === 'number' ? prior : undefined,
     addedAt: Date.now(),
   }
 }

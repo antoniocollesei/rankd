@@ -1,11 +1,71 @@
 import { useState } from 'react'
 import { useStore } from '../lib/store'
-import {
-  searchMovies,
-  posterUrl,
-  NoKeyError,
-  toMovie,
-} from '../lib/tmdb'
+import { searchMovies, toMovie } from '../lib/tmdb'
+
+// ---- Rating distribution helpers -------------------------------------------
+//
+// Instead of fixed thresholds, we split the imported ratings into three
+// equal-density groups (terciles) of the observed distribution. The bottom
+// third becomes "bad", the middle third "meh", the top third "good". Each
+// movie also gets a continuous prior score in [0, 1] (its normalized position
+// in the rating range) which seeds the initial draft leaderboard; duels then
+// refine it via Bradley-Terry.
+
+/** Parse one input line into { title, rating }. Supports CSV and "Title - 4.5". */
+function parseLine(line) {
+  // CSV format: Date,Name,Year,Letterboxd URI,Rating,Rewatch,Tags,Watched Date
+  if (line.includes(',') && line.split(',').length >= 5) {
+    const parts = line.split(',')
+    const title = (parts[1] || '').trim()
+    const ratingRaw = (parts[4] || '').trim()
+    const rating = ratingRaw !== '' ? parseFloat(ratingRaw) : null
+    return { title, rating: rating !== null && !isNaN(rating) ? rating : null }
+  }
+  // Fallback: a trailing number is treated as the rating, e.g. "Interstellar - 4.5"
+  const ratingMatch = line.match(/[-:]?\s*(\d+(?:\.\d+)?)\s*$/)
+  if (ratingMatch) {
+    const rating = parseFloat(ratingMatch[1])
+    const title = line.slice(0, ratingMatch.index).replace(/[-:]\s*$/, '').trim()
+    return { title, rating: isNaN(rating) ? null : rating }
+  }
+  return { title: line.trim(), rating: null }
+}
+
+/** Compute terciles and range of a list of numeric ratings. */
+function analyzeDistribution(ratings) {
+  if (ratings.length === 0) return null
+  const sorted = [...ratings].sort((a, b) => a - b)
+  const n = sorted.length
+  const quantile = (p) => {
+    const idx = (n - 1) * p
+    const lo = Math.floor(idx)
+    const hi = Math.ceil(idx)
+    if (lo === hi) return sorted[lo]
+    return sorted[lo] + (sorted[hi] - sorted[lo]) * (idx - lo)
+  }
+  return {
+    q1: quantile(1 / 3),
+    q2: quantile(2 / 3),
+    min: sorted[0],
+    max: sorted[n - 1],
+    count: n,
+  }
+}
+
+/** Map a rating to a category using the terciles of the distribution. */
+function categoryFromDistribution(rating, dist) {
+  if (!dist || dist.count < 3) return 'meh'
+  if (rating <= dist.q1) return 'bad'
+  if (rating <= dist.q2) return 'meh'
+  return 'good'
+}
+
+/** Normalized prior score in [0, 1] based on the rating's position in the range. */
+function priorFromDistribution(rating, dist) {
+  if (!dist || dist.max === dist.min) return 0.5
+  const p = (rating - dist.min) / (dist.max - dist.min)
+  return Math.max(0, Math.min(1, p))
+}
 
 export default function BulkImport({ onClose }) {
   const { state, dispatch } = useStore()
@@ -14,17 +74,6 @@ export default function BulkImport({ onClose }) {
   const [progress, setProgress] = useState(0)
   const [error, setError] = useState(null)
 
-  const getCategoryFromRating = (rating) => {
-    const num = parseFloat(rating)
-    if (isNaN(num)) return 'meh'
-    // Supporta Letterboxd (1-5) e IMDb (1-10)
-    // Se il voto è alto (> 4 su 5 o > 7 su 10) -> Loved/Good
-    if ((num >= 4.0 && num <= 5.0) || (num >= 7.0 && num <= 10.0)) return 'good'
-    // Se il voto è basso (<= 2.5 su 5 o <= 5 su 10) -> Bad/Hated
-    if ((num <= 2.5 && num <= 5.0) || (num <= 5.0 && num <= 10.0)) return 'bad'
-    return 'meh'
-  }
-
   async function handleImport(data = input) {
     if (!data || (typeof data === 'string' && !data.trim())) return
     setStatus('parsing')
@@ -32,71 +81,51 @@ export default function BulkImport({ onClose }) {
     setProgress(0)
 
     try {
-      let tasks = []
-      
-      if (typeof data === 'string') {
-        const lines = data.split('\n').filter(l => l.trim()).map(l => l.trim())
-        tasks = lines.map(line => {
-          // Detect CSV format: contains multiple commas
-          if (line.includes(',') && line.split(',').length >= 5) {
-            const parts = line.split(',')
-            return { 
-              title: parts[1]?.trim() || '', 
-              rating: parts[4]?.trim() || null 
-            }
-          }
-          // Fallback to standard title - rating format
-          const ratingMatch = line.match(/(\d+\.?\d*)$/)
-          const rating = ratingMatch ? ratingMatch[1] : null
-          const title = line.replace(ratingMatch ? ratingMatch[0] : '', '').replace(/[-:]/g, '').trim()
-          return { title, rating }
-        })
-      } else if (data instanceof File) {
-        // Handle File Object from input
-        const text = await data.text()
-        tasks = text.split('\n').filter(l => l.trim()).map(l => {
-          if (l.includes(',') && l.split(',').length >= 5) {
-            const parts = l.split(',')
-            return { 
-              title: parts[1]?.trim() || '', 
-              rating: parts[4]?.trim() || null 
-            }
-          }
-          const ratingMatch = l.match(/(\d+\.?\d*)$/)
-          const rating = ratingMatch ? ratingMatch[1] : null
-          const title = l.replace(ratingMatch ? ratingMatch[0] : '', '').replace(/[-:]/g, '').trim()
-          return { title, rating }
-        })
+      // 1. Parse every row into { title, rating }.
+      const text = typeof data === 'string' ? data : await data.text()
+      const lines = text.split('\n').filter((l) => l.trim()).map((l) => l.trim())
+      const tasks = lines.map(parseLine)
+
+      // 2. Analyze the rating distribution (terciles + range).
+      const numericRatings = tasks
+        .map((t) => t.rating)
+        .filter((r) => typeof r === 'number' && !isNaN(r))
+      const dist = analyzeDistribution(numericRatings)
+
+      // 3. Assign category + continuous prior to each movie.
+      for (const t of tasks) {
+        if (typeof t.rating === 'number' && !isNaN(t.rating)) {
+          t.category = categoryFromDistribution(t.rating, dist)
+          t.prior = priorFromDistribution(t.rating, dist)
+        } else {
+          t.category = 'meh'
+          t.prior = 0.5
+        }
       }
 
+      // 4. Search TMDB for each title and build movie objects.
       const results = []
       for (let i = 0; i < tasks.length; i++) {
-        const { title, rating } = tasks[i]
+        const { title, category, prior } = tasks[i]
         if (!title) continue
-        
+
         setStatus('searching')
         try {
           const found = await searchMovies(title)
           if (found.length > 0) {
-            const bestMatch = found[0]
-            const category = rating ? getCategoryFromRating(rating) : 'meh'
-            results.push(toMovie(bestMatch, category))
+            results.push(toMovie(found[0], category, prior))
           }
         } catch (e) {
           console.error(`Failed to find: ${title}`, e)
         }
-        
+
         setProgress(Math.round(((i + 1) / tasks.length) * 100))
       }
 
-      const currentMovies = Object.values(state.movies)
-      const existingIds = new Set(currentMovies.map(m => m.id))
-      
-      const newMovies = results.filter(m => !existingIds.has(m.id))
-      
-      newMovies.forEach(m => {
-        dispatch({ type: 'ADD_MOVIE', movie: m })
-      })
+      // 5. Skip duplicates and add the rest.
+      const existingIds = new Set(Object.values(state.movies).map((m) => m.id))
+      const newMovies = results.filter((m) => !existingIds.has(m.id))
+      newMovies.forEach((m) => dispatch({ type: 'ADD_MOVIE', movie: m }))
 
       setStatus('done')
       setInput('')
@@ -117,14 +146,17 @@ export default function BulkImport({ onClose }) {
         </div>
 
         <p className="muted">
-          Paste a list of titles from your Letterboxd diary, IMDb list, or any text source. 
+          Import your watch history from a Letterboxd / IMDb export (CSV) or a
+          simple list. Ratings are split into three equal groups (Loved / Okay /
+          Disliked) based on their distribution, and each film gets an initial
+          score that duels will refine.
           <br /><br />
-          Format examples:<br />
-          <code className="mono">The Godfather</code><br />
+          Supported formats:<br />
+          <code className="mono">Date,Name,Year,URI,Rating,…</code> (CSV)<br />
           <code className="mono">Interstellar - 4.5</code><br />
-          <code className="mono">Pulp Fiction - 8.5</code>
+          <code className="mono">Pulp Fiction</code>
         </p>
-        
+
         <div className="file-upload-container">
           <input
             type="file"
@@ -141,19 +173,19 @@ export default function BulkImport({ onClose }) {
 
         <textarea
           className="search-input"
-          placeholder="Paste your titles here..."
+          placeholder="Paste your titles here…"
           rows={10}
           value={input}
           onChange={(e) => setInput(e.target.value)}
         />
 
         <div className="import-actions">
-          <button 
-            className="btn btn-primary" 
+          <button
+            className="btn btn-primary"
             onClick={() => handleImport(input)}
             disabled={status === 'searching' || status === 'parsing'}
           >
-            {status === 'idle' ? 'Start Import' : `Importing ${status}... (${progress}%)`}
+            {status === 'idle' ? 'Start Import' : `Importing ${status}… (${progress}%)`}
           </button>
           {status === 'error' && <p className="error-box">{error}</p>}
         </div>
