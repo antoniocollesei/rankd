@@ -854,6 +854,44 @@ textarea.search-input {
   }
 }
 
+.sort-ordered {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  justify-content: center;
+  align-items: center;
+  margin-bottom: 18px;
+}
+.sort-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  background: var(--surface-2);
+  border: 1px solid var(--border-2);
+  color: var(--text);
+  font-size: 0.85rem;
+}
+.sort-chip b {
+  color: var(--accent);
+}
+.sort-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 14px;
+}
+.sort-grid .duel-card {
+  max-width: none;
+  width: 100%;
+  padding: 10px;
+}
+@media (max-width: 640px) {
+  .sort-grid {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
+
 .duel-vs {
   flex-shrink: 0;
   width: 56px;
