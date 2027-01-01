@@ -79,6 +79,15 @@ function reducer(state, action) {
     case 'HYDRATE_CLOUD': {
       return { movies: action.movies, comparisons: action.comparisons, dismissed: state.dismissed }
     }
+    case 'ENRICH_GENRES': {
+      const movies = { ...state.movies }
+      for (const [id, gids] of Object.entries(action.genres)) {
+        if (movies[id] && !movies[id].genre_ids) {
+          movies[id] = { ...movies[id], genre_ids: gids }
+        }
+      }
+      return { ...state, movies }
+    }
     case 'DISMISS_MOVIE': {
       return { ...state, dismissed: { ...state.dismissed, [action.id]: true } }
     }

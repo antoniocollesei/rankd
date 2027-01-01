@@ -8,11 +8,13 @@ import Leaderboard from './components/Leaderboard'
 import Recommend from './components/Recommend'
 import Settings from './components/Settings'
 import Login from './components/Login'
+import Search from './components/Search'
 
 const TABS = [
   { id: 'rank', label: '⚔️ Rank' },
   { id: 'library', label: '🎬 My movies' },
   { id: 'top', label: '🏆 Leaderboard' },
+  { id: 'search', label: '🔎 Search' },
   { id: 'foryou', label: '✨ For you' },
 ]
 
@@ -82,6 +84,7 @@ function Shell() {
         {tab === 'rank' && <Compare />}
         {tab === 'library' && <Library />}
         {tab === 'top' && <Leaderboard />}
+        {tab === 'search' && <Search />}
         {tab === 'foryou' && <Recommend />}
       </main>
 

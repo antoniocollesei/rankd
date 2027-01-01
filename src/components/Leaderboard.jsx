@@ -7,14 +7,17 @@ import {
 } from '../lib/bt'
 import { buildGraph, smoothRatings } from '../lib/graph'
 import { rankingConsistency } from '../lib/evaluate'
-import { posterUrl } from '../lib/tmdb'
+import { posterUrl, movieDetails, GENRES } from '../lib/tmdb'
 
 const TOP_N = 100
 
 export default function Leaderboard() {
-  const { state } = useStore()
+  const { state, dispatch } = useStore()
   const { movies, comparisons } = state
   const [showAll, setShowAll] = useState(false)
+  const [genre, setGenre] = useState('all')
+  const [enriching, setEnriching] = useState(false)
+  const [enrichDone, setEnrichDone] = useState(0)
 
   const { ratings, comparisonCount } = useMemo(
     () => computeRatings(movies, comparisons),
@@ -54,7 +57,41 @@ export default function Leaderboard() {
     )
   }
 
-  const displayed = showAll ? ranked : ranked.slice(0, TOP_N)
+  const missingGenre = Object.values(movies).filter((m) => !m.genre_ids).length
+
+  const filteredRanked =
+    genre === 'all'
+      ? ranked
+      : ranked.filter((r) => (r.movie.genre_ids || []).includes(Number(genre)))
+
+  const displayed = showAll ? filteredRanked : filteredRanked.slice(0, TOP_N)
+
+  // On-demand backfill of genre info for older library entries.
+  async function backfillGenres() {
+    if (enriching) return
+    const missing = Object.values(movies).filter((m) => !m.genre_ids)
+    if (!missing.length) return
+    setEnriching(true)
+    setEnrichDone(0)
+    const BATCH = 10
+    for (let i = 0; i < missing.length; i += BATCH) {
+      const chunk = missing.slice(i, i + BATCH)
+      const pairs = await Promise.all(
+        chunk.map(async (m) => {
+          try {
+            const d = await movieDetails(m.id)
+            return [m.id, d.genre_ids || (d.genres || []).map((g) => g.id) || []]
+          } catch {
+            return [m.id, []]
+          }
+        }),
+      )
+      const genres = Object.fromEntries(pairs.filter(([, g]) => g && g.length))
+      if (Object.keys(genres).length) dispatch({ type: 'ENRICH_GENRES', genres })
+      setEnrichDone(Math.min(i + BATCH, missing.length))
+    }
+    setEnriching(false)
+  }
 
   return (
     <div>
@@ -69,18 +106,43 @@ export default function Leaderboard() {
               ✓ {consistency.pct}% consistent
             </span>
           )}
+          <select
+            className="cat-select"
+            value={genre}
+            onChange={(e) => setGenre(e.target.value)}
+            title="Show the top-N of a genre"
+          >
+            <option value="all">All genres</option>
+            {Object.entries(GENRES).map(([id, name]) => (
+              <option key={id} value={id}>
+                {name}
+              </option>
+            ))}
+          </select>
           <button
             className="btn btn-ghost btn-small"
             onClick={() => setShowAll((s) => !s)}
           >
-            {showAll ? `Show top ${TOP_N}` : `Show all (${ranked.length})`}
+            {showAll ? `Show top ${TOP_N}` : `Show all (${filteredRanked.length})`}
           </button>
         </div>
       </div>
       <p className="compare-tip">
-        Showing the top {Math.min(TOP_N, ranked.length)} of {ranked.length}. The
-        cut zone is the most contested — duels there resolve who stays in.
+        {genre === 'all'
+          ? `Showing the top ${Math.min(TOP_N, filteredRanked.length)} of ${filteredRanked.length}.`
+          : `Top ${Math.min(TOP_N, filteredRanked.length)} of ${filteredRanked.length} in ${GENRES[genre]}.`}
       </p>
+      {genre !== 'all' && missingGenre > 0 && !enriching && (
+        <p className="compare-tip">
+          {missingGenre} films still lack genre info.{' '}
+          <button className="btn btn-ghost btn-small" onClick={backfillGenres}>
+            Load genres
+          </button>
+        </p>
+      )}
+      {enriching && (
+        <p className="compare-tip">Loading genres… {enrichDone}/{missingGenre}</p>
+      )}
 
       <ul className="movie-grid lb-grid">
         {displayed.map(({ movie, id }, index) => {

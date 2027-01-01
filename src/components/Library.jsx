@@ -187,12 +187,24 @@ export default function Library() {
   const [showAdd, setShowAdd] = useState(false)
   const [showBulk, setShowBulk] = useState(false)
   const [filter, setFilter] = useState('all')
+  const [query, setQuery] = useState('')
+  const [sort, setSort] = useState('added')
+
+  const SORTERS = {
+    added: (a, b) => (b.addedAt || 0) - (a.addedAt || 0),
+    'title-asc': (a, b) => (a.title || '').localeCompare(b.title || ''),
+    'title-desc': (a, b) => (b.title || '').localeCompare(a.title || ''),
+    'year-desc': (a, b) => (b.year || '').localeCompare(a.year || ''),
+    'year-asc': (a, b) => (a.year || '').localeCompare(b.year || ''),
+  }
 
   const movies = useMemo(() => {
-    const list = Object.values(state.movies)
-    list.sort((a, b) => (b.addedAt || 0) - (a.addedAt || 0))
-    return filter === 'all' ? list : list.filter((m) => m.category === filter)
-  }, [state.movies, filter])
+    let list = Object.values(state.movies)
+    if (filter !== 'all') list = list.filter((m) => m.category === filter)
+    const q = query.trim().toLowerCase()
+    if (q) list = list.filter((m) => (m.title || '').toLowerCase().includes(q))
+    return [...list].sort(SORTERS[sort] || SORTERS.added)
+  }, [state.movies, filter, query, sort])
 
   return (
     <div>
@@ -206,6 +218,23 @@ export default function Library() {
             + Add movie
           </button>
         </div>
+      </div>
+
+      <div className="library-toolbar">
+        <input
+          className="search-input"
+          type="text"
+          placeholder="Search your movies…"
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+        />
+        <select className="cat-select" value={sort} onChange={(e) => setSort(e.target.value)}>
+          <option value="added">Recently added</option>
+          <option value="title-asc">Title A→Z</option>
+          <option value="title-desc">Title Z→A</option>
+          <option value="year-desc">Year newest</option>
+          <option value="year-asc">Year oldest</option>
+        </select>
       </div>
 
       <div className="filter-row">

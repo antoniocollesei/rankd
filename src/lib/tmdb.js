@@ -82,6 +82,7 @@ export function toMovie(item, category, prior) {
     title: item.title || item.original_title || 'Unknown title',
     year: (item.release_date || '').slice(0, 4),
     poster_path: item.poster_path || null,
+    genre_ids: item.genre_ids || undefined,
     category,
     prior: typeof prior === 'number' ? prior : undefined,
     addedAt: Date.now(),
