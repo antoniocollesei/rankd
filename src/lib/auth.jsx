@@ -39,8 +39,13 @@ export function AuthProvider({ children }) {
 
   const signOut = () => supabase.auth.signOut()
 
+  const updateUsername = (name) =>
+    supabase.auth.updateUser({ data: { username: name } })
+
   return (
-    <AuthContext.Provider value={{ user, loading, signInWithGoogle, signInWithMagicLink, signOut }}>
+    <AuthContext.Provider
+      value={{ user, loading, signInWithGoogle, signInWithMagicLink, signOut, updateUsername }}
+    >
       {children}
     </AuthContext.Provider>
   )

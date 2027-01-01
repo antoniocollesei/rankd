@@ -9,12 +9,14 @@ import Recommend from './components/Recommend'
 import Settings from './components/Settings'
 import Login from './components/Login'
 import Search from './components/Search'
+import Profile from './components/Profile'
 
 const TABS = [
   { id: 'rank', label: '⚔️ Rank' },
   { id: 'library', label: '🎬 My movies' },
   { id: 'top', label: '🏆 Leaderboard' },
   { id: 'search', label: '🔎 Search' },
+  { id: 'profile', label: '👤 Profile' },
   { id: 'foryou', label: '✨ For you' },
 ]
 
@@ -25,6 +27,7 @@ function Shell() {
   const { state } = useStore()
   const { user, signOut } = useAuth()
   const movieCount = Object.keys(state.movies).length
+  const uname = user?.user_metadata?.username || user?.email
 
   // Sync the TMDB API key from the account so it follows the user across devices.
   useEffect(() => {
@@ -44,7 +47,7 @@ function Shell() {
         {user ? (
           <div className="account">
             <span className="account-email" title={user.email}>
-              {user.email}
+              {uname}
             </span>
             <button className="btn btn-ghost btn-small" onClick={signOut}>
               Sign out
@@ -85,6 +88,7 @@ function Shell() {
         {tab === 'library' && <Library />}
         {tab === 'top' && <Leaderboard />}
         {tab === 'search' && <Search />}
+        {tab === 'profile' && <Profile />}
         {tab === 'foryou' && <Recommend />}
       </main>
 

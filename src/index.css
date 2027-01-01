@@ -523,6 +523,109 @@ a:hover {
   font-size: 0.78rem;
 }
 
+.profile-card {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 18px;
+  margin-bottom: 20px;
+}
+.profile-avatar {
+  width: 56px;
+  height: 56px;
+  flex-shrink: 0;
+  border-radius: 50%;
+  background: var(--grad);
+  color: #fff;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 1.5rem;
+  font-weight: 800;
+}
+.profile-id {
+  flex: 1;
+  min-width: 0;
+}
+.profile-name-row {
+  display: flex;
+  gap: 10px;
+  margin-bottom: 6px;
+}
+.profile-name-row .search-input {
+  flex: 1;
+}
+.stat-row {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 10px;
+}
+.stat-chip {
+  padding: 6px 14px;
+  border-radius: 999px;
+  background: var(--surface);
+  border: 1px solid var(--border-2);
+  color: var(--text-2);
+  font-size: 0.85rem;
+  font-weight: 600;
+}
+.stat-chip.cat-good {
+  color: var(--good);
+  border-color: rgba(52, 211, 153, 0.35);
+}
+.stat-chip.cat-meh {
+  color: var(--meh);
+  border-color: rgba(251, 191, 36, 0.35);
+}
+.stat-chip.cat-bad {
+  color: var(--bad);
+  border-color: rgba(251, 113, 133, 0.35);
+}
+.profile-section {
+  margin: 26px 0 14px;
+  font-size: 1.15rem;
+}
+.genre-stats {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.genre-row {
+  display: grid;
+  grid-template-columns: 110px 1fr 40px;
+  align-items: center;
+  gap: 10px;
+}
+.genre-name {
+  font-size: 0.85rem;
+  color: var(--text-2);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.genre-bar {
+  height: 8px;
+  border-radius: 999px;
+  background: var(--surface-3);
+  overflow: hidden;
+}
+.genre-bar-fill {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  background: var(--grad);
+}
+.genre-count {
+  font-size: 0.8rem;
+  color: var(--text-3);
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
 /* ---------- Selects & inputs ---------- */
 .search-input {
   width: 100%;
