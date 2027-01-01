@@ -50,6 +50,28 @@ export function pickComparisonPair(movies, ratings, comparisonCount, rng = Math.
 }
 
 /**
+ * Exploration quota: pick the least-compared movie and duel it against its
+ * closest neighbour, so under-exposed films still enter the ranking.
+ * @returns {[string,string] | null}
+ */
+export function pickExploratoryPair(movies, ratings, comparisonCount) {
+  const ids = Object.keys(movies)
+  if (ids.length < 2) return null
+  let seed = ids[0]
+  for (const id of ids) {
+    if ((comparisonCount[id] || 0) < (comparisonCount[seed] || 0)) seed = id
+  }
+  const opp = ids
+    .filter((i) => i !== seed)
+    .sort(
+      (x, y) =>
+        Math.abs(ratings[x] - ratings[seed]) -
+        Math.abs(ratings[y] - ratings[seed]),
+    )[0]
+  return opp ? [seed, opp] : null
+}
+
+/**
  * Chooses a group of `n` movies to compare together (best/worst of n).
  * Picks a seed (weighted toward less-compared) then the n-1 closest by Elo,
  * so the group is tight and each pick is maximally informative.

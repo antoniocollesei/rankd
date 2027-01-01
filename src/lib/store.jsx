@@ -18,6 +18,7 @@ const STORAGE_KEY = 'rankd.state.v1'
 const initialState = {
   movies: {}, // id -> { id, title, year, poster_path, category, prior, addedAt }
   comparisons: [], // { a, b, winner: 'a'|'b'|'none', at }
+  dismissed: {}, // recommended id -> true (user said "not interested")
 }
 
 function load() {
@@ -28,6 +29,7 @@ function load() {
     return {
       movies: parsed.movies || {},
       comparisons: parsed.comparisons || [],
+      dismissed: parsed.dismissed || {},
     }
   } catch {
     return initialState
@@ -75,7 +77,13 @@ function reducer(state, action) {
       }
     }
     case 'HYDRATE_CLOUD': {
-      return { movies: action.movies, comparisons: action.comparisons }
+      return { movies: action.movies, comparisons: action.comparisons, dismissed: state.dismissed }
+    }
+    case 'DISMISS_MOVIE': {
+      return { ...state, dismissed: { ...state.dismissed, [action.id]: true } }
+    }
+    case 'CLEAR_DISMISS': {
+      return { ...state, dismissed: {} }
     }
     case 'IMPORT': {
       const s = action.state
@@ -83,6 +91,7 @@ function reducer(state, action) {
       return {
         movies: s.movies,
         comparisons: Array.isArray(s.comparisons) ? s.comparisons : [],
+        dismissed: s.dismissed || {},
       }
     }
     case 'RESET':

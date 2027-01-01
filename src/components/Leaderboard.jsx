@@ -6,6 +6,7 @@ import {
   PROVISIONAL_THRESHOLD,
 } from '../lib/bt'
 import { buildGraph, smoothRatings } from '../lib/graph'
+import { rankingConsistency } from '../lib/evaluate'
 import { posterUrl } from '../lib/tmdb'
 
 export default function Leaderboard() {
@@ -36,6 +37,12 @@ export default function Leaderboard() {
     [movies, scores],
   )
 
+  // Trust signal: how much the current order agrees with your duels.
+  const consistency = useMemo(
+    () => rankingConsistency(comparisons, scores),
+    [comparisons, scores],
+  )
+
   if (ranked.length === 0) {
     return (
       <div className="empty-state">
@@ -54,6 +61,17 @@ export default function Leaderboard() {
         <span className="muted">
           {ranked.length} movies ·{' '}
           {comparisons.filter((c) => c.winner !== 'none').length} decided duels
+          {consistency.pct != null && (
+            <>
+              {' · '}
+              <span
+                className="badge"
+                title="Share of decided duels your current order agrees with (higher = more consistent)"
+              >
+                ✓ {consistency.pct}% consistent
+              </span>
+            </>
+          )}
         </span>
       </div>
       <ol className="leaderboard">
