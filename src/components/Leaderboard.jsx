@@ -1,4 +1,4 @@
-import { useMemo } from 'react'
+import { useMemo, useState } from 'react'
 import { useStore } from '../lib/store'
 import {
   computeRatings,
@@ -9,9 +9,12 @@ import { buildGraph, smoothRatings } from '../lib/graph'
 import { rankingConsistency } from '../lib/evaluate'
 import { posterUrl } from '../lib/tmdb'
 
+const TOP_N = 100
+
 export default function Leaderboard() {
   const { state } = useStore()
   const { movies, comparisons } = state
+  const [showAll, setShowAll] = useState(false)
 
   const { ratings, comparisonCount } = useMemo(
     () => computeRatings(movies, comparisons),
@@ -27,7 +30,6 @@ export default function Leaderboard() {
   const ranked = useMemo(
     () =>
       Object.keys(movies)
-        // Sort by (smoothed) score desc; tie-break by the imported rating prior.
         .sort(
           (a, b) =>
             scores[b] - scores[a] ||
@@ -52,72 +54,68 @@ export default function Leaderboard() {
     )
   }
 
-  const maxScore = Math.max(...ranked.map((r) => scores[r.id]))
+  const displayed = showAll ? ranked : ranked.slice(0, TOP_N)
 
   return (
     <div>
       <div className="page-head">
         <h1>Leaderboard</h1>
-        <span className="muted">
-          {ranked.length} movies ·{' '}
-          {comparisons.filter((c) => c.winner !== 'none').length} decided duels
+        <div className="action-group">
           {consistency.pct != null && (
-            <>
-              {' · '}
-              <span
-                className="badge"
-                title="Share of decided duels your current order agrees with (higher = more consistent)"
-              >
-                ✓ {consistency.pct}% consistent
-              </span>
-            </>
+            <span
+              className="badge"
+              title="Share of decided duels your current order agrees with (higher = more consistent)"
+            >
+              ✓ {consistency.pct}% consistent
+            </span>
           )}
-        </span>
+          <button
+            className="btn btn-ghost btn-small"
+            onClick={() => setShowAll((s) => !s)}
+          >
+            {showAll ? `Show top ${TOP_N}` : `Show all (${ranked.length})`}
+          </button>
+        </div>
       </div>
-      <ol className="leaderboard">
-        {ranked.map(({ movie, id }, index) => {
+      <p className="compare-tip">
+        Showing the top {Math.min(TOP_N, ranked.length)} of {ranked.length}. The
+        cut zone is the most contested — duels there resolve who stays in.
+      </p>
+
+      <ul className="movie-grid lb-grid">
+        {displayed.map(({ movie, id }, index) => {
           const score = scores[id]
           const count = comparisonCount[id] || 0
           const provisional = count < PROVISIONAL_THRESHOLD
-          const src = posterUrl(movie.poster_path, 'w92')
+          const src = posterUrl(movie.poster_path, 'w185')
           return (
-            <li key={id} className="lb-row">
-              <span className="lb-rank">{index + 1}</span>
-              {src ? (
-                <img className="lb-poster" src={src} alt="" loading="lazy" />
-              ) : (
-                <span className="lb-poster lb-fallback">🎬</span>
-              )}
-              <span className="lb-info">
-                <span className="lb-title">
-                  {movie.title}{' '}
-                  {movie.year && <span className="muted">({movie.year})</span>}
+            <li key={id} className="movie-card lb-card">
+              <div className="lb-poster-wrap">
+                {src ? (
+                  <img className="poster" src={src} alt={movie.title} loading="lazy" />
+                ) : (
+                  <div className="poster poster-fallback">🎬</div>
+                )}
+                <span className="lb-rank-badge">{index + 1}</span>
+                <span className="lb-score-badge" title="Elo score">
+                  {Math.round(score)}
                 </span>
-                <span className="lb-meta">
-                  <span className={`cat-dot cat-${movie.category}`} title={CATEGORY_LABELS[movie.category]} />
-                  {count} duel{count === 1 ? '' : 's'}
-                  {provisional && <em className="provisional"> · provisional</em>}
-                </span>
-                <span className="lb-bar">
-                  <span
-                    className="lb-bar-fill"
-                    style={{ width: `${Math.round((score / maxScore) * 100)}%` }}
-                  />
-                </span>
+              </div>
+              <span className="movie-title" title={movie.title}>
+                {movie.title}
               </span>
-              <span className="lb-score" title="Elo rating">
-                {Math.round(score)}
+              <span className="muted lb-meta-line">
+                {movie.year} · {count} duel{count === 1 ? '' : 's'}
+                {provisional && ' · prov.'}
+              </span>
+              <span className="lb-catline">
+                <span className={`cat-dot cat-${movie.category}`} />
+                {CATEGORY_LABELS[movie.category]}
               </span>
             </li>
           )
         })}
-      </ol>
-      <p className="compare-tip">
-        Classic Elo (chess-style): movies start at 1500 / 1000 / 500 depending on
-        their category, and every duel moves points between them — beating a
-        stronger film wins more points than beating a weaker one, scaled by the
-        rating gap.
-      </p>
+      </ul>
     </div>
   )
 }

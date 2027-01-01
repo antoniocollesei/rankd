@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useStore } from '../lib/store'
 import { computeRatings } from '../lib/bt'
-import { pickComparisonPair, pickExploratoryPair, pickGroup } from '../lib/pairs'
+import { pickBoundaryPair, pickComparisonPair, pickExploratoryPair, pickGroup } from '../lib/pairs'
 import { buildGraph, pickInformativePair } from '../lib/graph'
 import { posterUrl } from '../lib/tmdb'
 
@@ -31,16 +31,17 @@ export default function Compare() {
 
   // --- 1v1 state ---
   const [pair, setPair] = useState(null)
-  // Active learning: close-in-graph but under-compared pairs first,
-  // with a ~15% exploration quota for the least-compared films.
+  // Duel selection mix: ~25% boundary (resolve the top-100 cut), ~15%
+  // exploration (least-compared), rest active-learning (close-in-graph).
   const nextPair = () => {
-    const explore = Math.random() < 0.15
-    return (
-      (explore
+    const r = Math.random()
+    const picked =
+      r < 0.25
+        ? pickBoundaryPair(movies, ratings)
+        : r < 0.4
         ? pickExploratoryPair(movies, ratings, comparisonCount)
-        : pickInformativePair(movies, ratings, comparisonCount, comparisons, graph)) ||
-      pickComparisonPair(movies, ratings, comparisonCount)
-    )
+        : pickInformativePair(movies, ratings, comparisonCount, comparisons, graph)
+    return picked || pickComparisonPair(movies, ratings, comparisonCount)
   }
   useEffect(() => {
     if (mode !== 'pair') return

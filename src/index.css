@@ -463,6 +463,53 @@ a:hover {
   color: var(--bad);
 }
 
+.lb-grid {
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+}
+.lb-poster-wrap {
+  position: relative;
+}
+.lb-rank-badge {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  min-width: 26px;
+  height: 26px;
+  padding: 0 6px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 999px;
+  background: rgba(10, 11, 16, 0.78);
+  backdrop-filter: blur(4px);
+  color: #fff;
+  font-weight: 800;
+  font-size: 0.8rem;
+}
+.lb-score-badge {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--grad);
+  color: #fff;
+  font-weight: 800;
+  font-size: 0.72rem;
+}
+.lb-meta-line {
+  padding: 3px 13px 0;
+  font-size: 0.8rem;
+}
+.lb-catline {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 13px 12px;
+  color: var(--text-3);
+  font-size: 0.78rem;
+}
+
 /* ---------- Selects & inputs ---------- */
 .search-input {
   width: 100%;

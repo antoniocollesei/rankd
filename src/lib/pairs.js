@@ -50,6 +50,25 @@ export function pickComparisonPair(movies, ratings, comparisonCount, rng = Math.
 }
 
 /**
+ * Boundary bias: duel two films straddling the top-K cut (the most uncertain
+ * region), to resolve who is in / out of the top set.
+ * @returns {[string,string] | null}
+ */
+export function pickBoundaryPair(movies, ratings, k = 100, rng = Math.random) {
+  const ids = Object.keys(movies)
+  if (ids.length < 4) return null
+  const sorted = [...ids].sort((a, b) => ratings[b] - ratings[a])
+  const lo = Math.max(0, k - 20)
+  const hi = Math.min(sorted.length - 1, k + 19)
+  const zone = sorted.slice(lo, hi + 1)
+  if (zone.length < 2) return null
+  const i = Math.floor(rng() * zone.length)
+  let j = Math.floor(rng() * (zone.length - 1))
+  if (j >= i) j++
+  return [zone[i], zone[j]]
+}
+
+/**
  * Exploration quota: pick the least-compared movie and duel it against its
  * closest neighbour, so under-exposed films still enter the ranking.
  * @returns {[string,string] | null}
